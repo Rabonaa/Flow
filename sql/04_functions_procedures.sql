@@ -388,8 +388,8 @@ START TRANSACTION;
     DELETE FROM mv_tableau_bord
     WHERE id_utilisateur > 0;
 
-INSERT INTO mv_tableau_bord (id_utilisateur, mois, devise, type, rubrique, total, nb_operations, rafraichi_le)
-SELECT id_utilisateur, mois, devise, type, rubrique, total, nb_operations, NOW()
+INSERT INTO mv_tableau_bord (id_utilisateur, mois, devise, type, total, nb_operations, rafraichi_le)
+SELECT id_utilisateur, mois, devise, type, total, nb_operations, NOW()
 FROM v_calcul_tableau_bord;
 
 COMMIT;

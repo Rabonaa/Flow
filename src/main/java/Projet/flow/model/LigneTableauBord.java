@@ -8,7 +8,6 @@ public record LigneTableauBord(
         LocalDate mois,
         String devise,
         String type,
-        String rubrique,
         BigDecimal total,
         int nbOperations,
         LocalDateTime rafraichiLe

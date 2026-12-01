@@ -222,19 +222,15 @@ WHERE nom IN ('Achat trop cher', 'Courses mal réparties', 'Doublon', 'Intrusion
 -- Test 10 : vue matérialisée avant et après rafraîchissement
 SET @id_utilisateur = 1;
 
-SELECT 'avant' AS moment, rubrique, total, nb_operations, rafraichi_le
+SELECT 'avant' AS moment, devise, total, nb_operations, rafraichi_le
 FROM v_mon_tableau_bord
-WHERE mois = DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
-  AND type = 'DEPENSE'
-  AND rubrique IN ('Alimentation', 'Maison');
+WHERE mois = @mois AND type = 'DEPENSE';
 
 CALL rafraichir_tableau_bord();
 
-SELECT 'après' AS moment, rubrique, total, nb_operations, rafraichi_le
+SELECT 'après' AS moment, devise, total, nb_operations, rafraichi_le
 FROM v_mon_tableau_bord
-WHERE mois = DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
-  AND type = 'DEPENSE'
-  AND rubrique IN ('Alimentation', 'Maison');
+WHERE mois = @mois AND type = 'DEPENSE';
 
 
 -- Test 11 : comptes MySQL et droits

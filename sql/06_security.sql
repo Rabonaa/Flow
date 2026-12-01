@@ -15,7 +15,6 @@ GRANT EXECUTE ON PROCEDURE flow.lire_identifiants TO 'flow_role_auth';
 GRANT SELECT, INSERT, UPDATE, DELETE ON flow.v_mes_comptes TO 'flow_role_utilisateur';
 GRANT SELECT ON flow.v_mes_transactions TO 'flow_role_utilisateur';
 GRANT SELECT ON flow.v_mes_repartitions TO 'flow_role_utilisateur';
-GRANT SELECT ON flow.v_historique TO 'flow_role_utilisateur';
 GRANT SELECT ON flow.v_mon_tableau_bord TO 'flow_role_utilisateur';
 GRANT SELECT ON flow.CATEGORIE TO 'flow_role_utilisateur';
 GRANT SELECT ON flow.SOURCE TO 'flow_role_utilisateur';

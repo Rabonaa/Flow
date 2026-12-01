@@ -19,7 +19,7 @@ public class TableauBordDAOImpl extends AbstractDAO implements TableauBordDAO {
     public List<LigneTableauBord> lireTableauBord(LocalDate depuis) throws SQLException {
 
         String sql = """
-                SELECT mois, devise, type, rubrique, total, nb_operations, rafraichi_le
+                SELECT mois, devise, type, total, nb_operations, rafraichi_le
                 FROM v_mon_tableau_bord
                 WHERE mois >= ?
                 ORDER BY mois DESC, type DESC, total DESC
@@ -38,7 +38,6 @@ public class TableauBordDAOImpl extends AbstractDAO implements TableauBordDAO {
                             rs.getDate("mois").toLocalDate(),
                             rs.getString("devise"),
                             rs.getString("type"),
-                            rs.getString("rubrique"),
                             rs.getBigDecimal("total"),
                             rs.getInt("nb_operations"),
                             rs.getTimestamp("rafraichi_le").toLocalDateTime()
