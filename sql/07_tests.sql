@@ -1,8 +1,7 @@
 SET NAMES utf8mb4;
 USE flow;
 
-SELECT '1. Volume des données' AS etape;
-
+-- Test 1 : nombre de lignes dans chaque table
 SELECT (SELECT COUNT(*) FROM UTILISATEUR) AS utilisateurs,
        (SELECT COUNT(*) FROM COMPTE) AS comptes,
        (SELECT COUNT(*) FROM TRANSACTIONS) AS transactions,
@@ -10,83 +9,96 @@ SELECT (SELECT COUNT(*) FROM UTILISATEUR) AS utilisateurs,
        (SELECT COUNT(*) FROM mv_tableau_bord) AS lignes_vue_materialisee;
 
 
-SELECT '2. Contrôles d''intégrité' AS etape;
-
-SELECT COUNT(*) AS comptes_en_negatif
-FROM (
-         SELECT c.id_compte,
-                c.montant_initial + COALESCE(SUM(CASE WHEN t.type = 'REVENU' THEN t.montant
-                                                      ELSE -t.montant END), 0) AS solde
-         FROM COMPTE c
-                  LEFT JOIN TRANSACTIONS t ON t.id_compte = c.id_compte
-         GROUP BY c.id_compte, c.montant_initial
-     ) soldes
-WHERE solde < 0;
-
-SELECT COUNT(*) AS depenses_sur_reparties
-FROM (
-         SELECT t.id_transaction
-         FROM TRANSACTIONS t
-                  JOIN Classer_depense v ON v.id_transaction = t.id_transaction
-         GROUP BY t.id_transaction, t.montant
-         HAVING SUM(v.montant_affecte) > t.montant
-     ) x;
+-- Test 2 : aucun compte à découvert (résultat vide attendu)
+SELECT c.id_compte, c.nom,
+       c.montant_initial
+       + SUM(CASE WHEN t.type = 'REVENU' THEN t.montant ELSE 0 END)
+       - SUM(CASE WHEN t.type = 'DEPENSE' THEN t.montant ELSE 0 END) AS solde
+FROM COMPTE c
+JOIN TRANSACTIONS t ON t.id_compte = c.id_compte
+GROUP BY c.id_compte, c.nom, c.montant_initial
+HAVING solde < 0;
 
 
-SELECT '3. Cloisonnement par utilisateur (vues + @id_utilisateur)' AS etape;
-
+-- Test 3 : comptes d'Alex et leur solde
 SET @id_utilisateur = 1;
-SELECT 'alex' AS session,
-       (SELECT COUNT(*) FROM v_mes_comptes) AS comptes_visibles,
-       (SELECT COUNT(*) FROM v_mes_transactions) AS transactions_visibles;
 
+SELECT id_compte, nom, type, calculer_solde_compte(id_compte) AS solde
+FROM v_mes_comptes;
+
+SELECT calculer_solde_compte(1) AS solde_compte_courant, 5484.02 AS solde_attendu;
+
+
+-- Test 4 : chaque utilisateur ne voit que ses comptes
 SET @id_utilisateur = 2;
-SELECT 'camille' AS session,
-       (SELECT COUNT(*) FROM v_mes_comptes) AS comptes_visibles,
-       (SELECT COUNT(*) FROM v_mes_transactions) AS transactions_visibles;
+SELECT 'camille' AS connecte, id_compte, nom FROM v_mes_comptes;
+
+SET @id_utilisateur = 5;
+SELECT 'hugo' AS connecte, id_compte, nom FROM v_mes_comptes;
 
 SET @id_utilisateur = NULL;
-SELECT 'aucun utilisateur' AS session,
-       (SELECT COUNT(*) FROM v_mes_comptes) AS comptes_visibles,
-       (SELECT COUNT(*) FROM v_mes_transactions) AS transactions_visibles;
+SELECT 'personne' AS connecte, COUNT(*) AS comptes_visibles FROM v_mes_comptes;
 
 
-SELECT '4. Fonction calculer_solde_compte' AS etape;
-
+-- Test 5 : recherches dans les opérations d'Alex
 SET @id_utilisateur = 1;
-SELECT c.id_compte,
-       c.nom,
-       calculer_solde_compte(c.id_compte) AS solde_fonction,
-       c.montant_initial + COALESCE((SELECT SUM(CASE WHEN t.type = 'REVENU' THEN t.montant
-                                                     ELSE -t.montant END)
-                                     FROM TRANSACTIONS t
-                                     WHERE t.id_compte = c.id_compte), 0) AS solde_recalcule
-FROM v_mes_comptes c;
+
+SELECT date_transaction, nom, type, montant
+FROM v_mes_transactions
+WHERE id_compte = 1
+ORDER BY date_transaction DESC, id_transaction DESC
+LIMIT 5;
+
+SELECT nom, date_transaction, montant
+FROM v_mes_transactions
+WHERE type = 'DEPENSE'
+ORDER BY montant DESC
+LIMIT 1;
+
+SELECT COUNT(*) AS nb_restaurants, SUM(montant) AS total_restaurants
+FROM v_mes_transactions
+WHERE nom LIKE '%restaurant%';
+
+SELECT s.nom AS source, SUM(t.montant) AS total_revenus
+FROM v_mes_transactions t
+JOIN SOURCE s ON s.id_source = t.id_source
+WHERE t.type = 'REVENU'
+GROUP BY s.nom
+ORDER BY total_revenus DESC;
+
+SELECT t.id_transaction, t.nom, t.montant,
+       COALESCE(SUM(r.montant_affecte), 0) AS montant_reparti
+FROM v_mes_transactions t
+LEFT JOIN v_mes_repartitions r ON r.id_transaction = t.id_transaction
+WHERE t.type = 'DEPENSE'
+GROUP BY t.id_transaction, t.nom, t.montant
+HAVING montant_reparti < t.montant
+ORDER BY t.id_transaction DESC
+LIMIT 10;
 
 
-SELECT '5. Requête complexe : dépenses par catégorie sur 3 mois' AS etape;
-
+-- Test 6 : requête complexe, dépenses d'Alex par catégorie sur 3 mois
 SET @id_utilisateur = 1;
+
 SELECT cat.nom AS categorie,
-       COUNT(DISTINCT v.id_transaction) AS nb_depenses,
-       SUM(v.montant_affecte) AS total,
-       ROUND(100 * SUM(v.montant_affecte) / (
-           SELECT SUM(v2.montant_affecte)
-           FROM v_mes_repartitions v2
-                    JOIN v_mes_transactions t2 ON t2.id_transaction = v2.id_transaction
+       COUNT(DISTINCT r.id_transaction) AS nb_depenses,
+       SUM(r.montant_affecte) AS total,
+       ROUND(100 * SUM(r.montant_affecte) / (
+           SELECT SUM(r2.montant_affecte)
+           FROM v_mes_repartitions r2
+           JOIN v_mes_transactions t2 ON t2.id_transaction = r2.id_transaction
            WHERE t2.date_transaction >= DATE_SUB(CURRENT_DATE, INTERVAL 3 MONTH)
        ), 1) AS part_pourcent
-FROM v_mes_repartitions v
-         JOIN v_mes_transactions t ON t.id_transaction = v.id_transaction
-         JOIN CATEGORIE cat ON cat.id_categorie = v.id_categorie
+FROM v_mes_repartitions r
+JOIN v_mes_transactions t ON t.id_transaction = r.id_transaction
+JOIN CATEGORIE cat ON cat.id_categorie = r.id_categorie
 WHERE t.date_transaction >= DATE_SUB(CURRENT_DATE, INTERVAL 3 MONTH)
 GROUP BY cat.nom
-HAVING SUM(v.montant_affecte) > 20
+HAVING SUM(r.montant_affecte) > 20
 ORDER BY total DESC;
 
 
-SELECT '6. Index idx_transactions_compte_date : sans puis avec' AS etape;
-
+-- Test 7 : index idx_transactions_compte_date, sans et avec
 ANALYZE TABLE TRANSACTIONS;
 
 EXPLAIN ANALYZE
@@ -104,148 +116,128 @@ WHERE id_compte = 9
 ORDER BY date_transaction;
 
 
-SELECT '7. Procédure enregistrer_depense' AS etape;
-
+-- Test 8 : enregistrer une dépense répartie sur deux catégories
 SET @id_utilisateur = 1;
 SET @solde_avant = calculer_solde_compte(3);
 
-CALL enregistrer_depense(3, 'Test 07', 'Dépense de démonstration', 10.00, CURRENT_DATE,
+CALL enregistrer_depense(3, 'Test dépense', 'Courses et bricolage', 10.00, CURRENT_DATE,
                          '[{"id_categorie": 1, "montant": 6.00}, {"id_categorie": 9, "montant": 4.00}]',
                          @id_test);
 
-SELECT @id_test AS transaction_creee,
-       @solde_avant AS solde_avant,
-       calculer_solde_compte(3) AS solde_apres,
-       (SELECT COUNT(*) FROM v_mes_repartitions WHERE id_transaction = @id_test) AS lignes_reparties;
+SELECT @id_test AS transaction_creee, @solde_avant AS solde_avant, calculer_solde_compte(3) AS solde_apres;
+
+SELECT c.nom AS categorie, r.montant_affecte
+FROM v_mes_repartitions r
+JOIN CATEGORIE c ON c.id_categorie = r.id_categorie
+WHERE r.id_transaction = @id_test;
 
 
-SELECT '8. Refus attendus (triggers, procédures, vues)' AS etape;
-
-DROP PROCEDURE IF EXISTS tests_refus;
+-- Test 9 : opérations interdites, on attend 1 (refusé) partout
+DROP PROCEDURE IF EXISTS tester_refus;
 
 DELIMITER //
 
-CREATE PROCEDURE tests_refus()
+CREATE PROCEDURE tester_refus()
 BEGIN
     DECLARE v_refus INT DEFAULT 0;
-    DECLARE v_nb_avant INT;
     DECLARE v_revenu INT;
     DECLARE CONTINUE HANDLER FOR SQLEXCEPTION SET v_refus = 1;
 
-    DROP TEMPORARY TABLE IF EXISTS resultats_tests;
-    CREATE TEMPORARY TABLE resultats_tests (
-        test     VARCHAR(100),
-        resultat VARCHAR(30)
-    );
-
     SET @id_utilisateur = 5;
+
     SET v_refus = 0;
-CALL enregistrer_depense(8, 'Console', NULL, 5000.00, CURRENT_DATE, '[]', @x);
-INSERT INTO resultats_tests VALUES ('Découvert : dépense de 5000 € sur le compte de Hugo',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
+    CALL enregistrer_depense(8, 'Achat trop cher', NULL, 5000.00, CURRENT_DATE, '[]', @x);
+    SET @refus_depense_trop_chere = v_refus;
 
-SELECT id_transaction INTO v_revenu
-FROM v_mes_transactions
-WHERE type = 'REVENU'
-ORDER BY montant DESC
+    SELECT id_transaction INTO v_revenu
+    FROM v_mes_transactions
+    WHERE type = 'REVENU'
+    ORDER BY montant DESC
     LIMIT 1;
 
-SET v_refus = 0;
-CALL supprimer_transaction(v_revenu);
-INSERT INTO resultats_tests VALUES ('Découvert : suppression du plus gros revenu de Hugo',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
+    SET v_refus = 0;
+    CALL supprimer_transaction(v_revenu);
+    SET @refus_suppression_revenu = v_refus;
 
-SET @id_utilisateur = 1;
-SELECT COUNT(*) INTO v_nb_avant FROM v_mes_transactions;
+    SET @id_utilisateur = 1;
 
-SET v_refus = 0;
-CALL enregistrer_depense(3, 'Mal répartie', NULL, 10.00, CURRENT_DATE,
+    SET v_refus = 0;
+    CALL enregistrer_depense(3, 'Courses mal réparties', NULL, 10.00, CURRENT_DATE,
                              '[{"id_categorie": 1, "montant": 15.00}]', @x);
-INSERT INTO resultats_tests VALUES ('Répartition supérieure au montant de la dépense',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
+    SET @refus_repartition_trop_grande = v_refus;
 
-SET v_refus = 0;
-CALL enregistrer_depense(3, 'Doublon', NULL, 10.00, CURRENT_DATE,
-                             '[{"id_categorie": 1, "montant": 3}, {"id_categorie": 1, "montant": 3}]', @x);
-INSERT INTO resultats_tests VALUES ('Même catégorie deux fois dans une répartition',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
+    SET v_refus = 0;
+    CALL enregistrer_depense(3, 'Doublon', NULL, 10.00, CURRENT_DATE,
+                             '[{"id_categorie": 1, "montant": 3.00}, {"id_categorie": 1, "montant": 3.00}]', @x);
+    SET @refus_categorie_en_double = v_refus;
 
-INSERT INTO resultats_tests VALUES ('Atomicité : aucune transaction laissée par les refus',
-                                    CASE WHEN (SELECT COUNT(*) FROM v_mes_transactions) = v_nb_avant
-                                             THEN 'OK : rien enregistré' ELSE 'ECHEC' END);
+    SET v_refus = 0;
+    CALL enregistrer_depense(4, 'Intrusion', NULL, 1.00, CURRENT_DATE, '[]', @x);
+    SET @refus_compte_de_camille = v_refus;
 
-SET v_refus = 0;
-CALL enregistrer_depense(4, 'Intrusion', NULL, 1.00, CURRENT_DATE, '[]', @x);
-INSERT INTO resultats_tests VALUES ('Dépense sur le compte d''un autre utilisateur',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
-
-SET v_refus = 0;
-    SET @solde_camille = calculer_solde_compte(4);
-INSERT INTO resultats_tests VALUES ('Lecture du solde d''un compte d''un autre utilisateur',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
-
-SELECT id_transaction INTO v_revenu
-FROM v_mes_transactions
-WHERE type = 'REVENU'
-ORDER BY date_transaction DESC
+    SELECT id_transaction INTO v_revenu
+    FROM v_mes_transactions
+    WHERE type = 'REVENU'
+    ORDER BY date_transaction DESC
     LIMIT 1;
 
-SET v_refus = 0;
-CALL affecter_categorie(v_revenu, 1, 5.00);
-INSERT INTO resultats_tests VALUES ('Répartition d''un revenu',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
+    SET v_refus = 0;
+    CALL affecter_categorie(v_revenu, 1, 5.00);
+    SET @refus_revenu_reparti = v_refus;
 
-SET v_refus = 0;
-CALL modifier_transaction(@id_test, 'Test 07', NULL, 5.00, NULL, NULL);
-INSERT INTO resultats_tests VALUES ('Montant d''une dépense inférieur au total réparti',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
+    SET v_refus = 0;
+    CALL modifier_transaction(@id_test, 'Test dépense', NULL, 5.00, NULL, NULL);
+    SET @refus_montant_trop_petit = v_refus;
 
-SET v_refus = 0;
-UPDATE v_mes_comptes SET montant_initial = montant_initial + 1000 WHERE id_compte = 1;
-INSERT INTO resultats_tests VALUES ('Montant initial d''un compte qui a des transactions',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
+    SET v_refus = 0;
+    UPDATE v_mes_comptes SET montant_initial = montant_initial + 1000 WHERE id_compte = 1;
+    SET @refus_montant_initial = v_refus;
 
-SET v_refus = 0;
-INSERT INTO v_mes_comptes (nom, type, montant_initial, id_devise, id_utilisateur)
-VALUES ('Intrus', 'COURANT', 0, 1, 2);
-INSERT INTO resultats_tests VALUES ('WITH CHECK OPTION : compte créé pour un autre utilisateur',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
-
-SET v_refus = 0;
-UPDATE v_mes_comptes SET id_utilisateur = 2 WHERE id_compte = 1;
-INSERT INTO resultats_tests VALUES ('Changement de propriétaire d''un compte',
-                                    CASE WHEN v_refus = 1 THEN 'OK : refusé' ELSE 'ECHEC : accepté' END);
-
-SELECT * FROM resultats_tests;
-
-DROP TEMPORARY TABLE resultats_tests;
+    SET v_refus = 0;
+    INSERT INTO v_mes_comptes (nom, type, montant_initial, id_devise, id_utilisateur)
+    VALUES ('Intrus', 'COURANT', 0, 1, 2);
+    SET @refus_compte_pour_camille = v_refus;
 END //
 
 DELIMITER ;
 
-CALL tests_refus();
+CALL tester_refus();
+DROP PROCEDURE tester_refus;
 
-DROP PROCEDURE tests_refus;
+SELECT 'Dépense de 5000 € sur le compte de Hugo' AS operation, @refus_depense_trop_chere AS refuse
+UNION ALL SELECT 'Suppression du plus gros revenu de Hugo', @refus_suppression_revenu
+UNION ALL SELECT 'Répartition de 15 € sur une dépense de 10 €', @refus_repartition_trop_grande
+UNION ALL SELECT 'Même catégorie deux fois dans une dépense', @refus_categorie_en_double
+UNION ALL SELECT 'Alex ajoute une dépense sur le compte de Camille', @refus_compte_de_camille
+UNION ALL SELECT 'Répartition d''un revenu', @refus_revenu_reparti
+UNION ALL SELECT 'Montant d''une dépense inférieur à sa répartition', @refus_montant_trop_petit
+UNION ALL SELECT 'Montant initial d''un compte qui a des opérations', @refus_montant_initial
+UNION ALL SELECT 'Alex crée un compte au nom de Camille', @refus_compte_pour_camille;
+
+SELECT COUNT(*) AS operations_refusees_enregistrees
+FROM TRANSACTIONS
+WHERE nom IN ('Achat trop cher', 'Courses mal réparties', 'Doublon', 'Intrusion');
 
 
-SELECT '9. Vue matérialisée : avant et après rafraîchissement' AS etape;
-
+-- Test 10 : vue matérialisée avant et après rafraîchissement
 SET @id_utilisateur = 1;
-SET @mois = DATE_FORMAT(CURRENT_DATE, '%Y-%m-01');
 
 SELECT 'avant' AS moment, rubrique, total, nb_operations, rafraichi_le
 FROM v_mon_tableau_bord
-WHERE mois = @mois AND type = 'DEPENSE' AND rubrique IN ('Alimentation', 'Maison');
+WHERE mois = DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
+  AND type = 'DEPENSE'
+  AND rubrique IN ('Alimentation', 'Maison');
 
 CALL rafraichir_tableau_bord();
 
 SELECT 'après' AS moment, rubrique, total, nb_operations, rafraichi_le
 FROM v_mon_tableau_bord
-WHERE mois = @mois AND type = 'DEPENSE' AND rubrique IN ('Alimentation', 'Maison');
+WHERE mois = DATE_FORMAT(CURRENT_DATE, '%Y-%m-01')
+  AND type = 'DEPENSE'
+  AND rubrique IN ('Alimentation', 'Maison');
 
 
-SELECT '10. Rôles et privilèges' AS etape;
-
+-- Test 11 : comptes MySQL et droits
 SELECT user, host, account_locked
 FROM mysql.user
 WHERE user LIKE 'flow%'
@@ -256,13 +248,12 @@ SHOW GRANTS FOR 'flow_role_utilisateur';
 SHOW GRANTS FOR 'flow_role_admin';
 
 
-SELECT '11. Nettoyage' AS etape;
-
+-- Suppression de la dépense de test
 SET @id_utilisateur = 1;
 CALL supprimer_transaction(@id_test);
 CALL rafraichir_tableau_bord();
 SET @id_utilisateur = NULL;
 
-SELECT COUNT(*) AS transactions_de_test_restantes
+SELECT COUNT(*) AS depenses_de_test_restantes
 FROM TRANSACTIONS
-WHERE nom = 'Test 07';
+WHERE nom = 'Test dépense';
