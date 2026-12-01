@@ -16,7 +16,7 @@ Flow/
 │   ├── 05_triggers.sql              # Déclencheurs (BEFORE/AFTER, ROW/STATEMENT)
 │   ├── 06_security.sql              # Rôles applicatifs, privilèges et politiques Row-Level Security (RLS)
 │   └── 07_tests.sql                 # Scénarios de démonstration, tests de sécurité et EXPLAIN ANALYZE
-├── src/ (ou app/)                   # Code source de l'application (Modèles, DAO, Interfaces)
+├── src/ 	                     # Code source de l'application (Modèles, DAO, Interfaces)
 ├── docs/                            # Rapport PDF, MCD / MLD
 └── README.md
 ```
