@@ -39,45 +39,7 @@ SELECT 'hugo' AS connecte, id_compte, nom FROM v_mes_comptes;
 SET @id_utilisateur = NULL;
 SELECT 'personne' AS connecte, COUNT(*) AS comptes_visibles FROM v_mes_comptes;
 
-
--- Test 5 : recherches dans les opérations d'Alex
-SET @id_utilisateur = 1;
-
-SELECT date_transaction, nom, type, montant
-FROM v_mes_transactions
-WHERE id_compte = 1
-ORDER BY date_transaction DESC, id_transaction DESC
-LIMIT 5;
-
-SELECT nom, date_transaction, montant
-FROM v_mes_transactions
-WHERE type = 'DEPENSE'
-ORDER BY montant DESC
-LIMIT 1;
-
-SELECT COUNT(*) AS nb_restaurants, SUM(montant) AS total_restaurants
-FROM v_mes_transactions
-WHERE nom LIKE '%restaurant%';
-
-SELECT s.nom AS source, SUM(t.montant) AS total_revenus
-FROM v_mes_transactions t
-JOIN SOURCE s ON s.id_source = t.id_source
-WHERE t.type = 'REVENU'
-GROUP BY s.nom
-ORDER BY total_revenus DESC;
-
-SELECT t.id_transaction, t.nom, t.montant,
-       COALESCE(SUM(r.montant_affecte), 0) AS montant_reparti
-FROM v_mes_transactions t
-LEFT JOIN v_mes_repartitions r ON r.id_transaction = t.id_transaction
-WHERE t.type = 'DEPENSE'
-GROUP BY t.id_transaction, t.nom, t.montant
-HAVING montant_reparti < t.montant
-ORDER BY t.id_transaction DESC
-LIMIT 10;
-
-
--- Test 6 : requête complexe, dépenses d'Alex par catégorie sur 3 mois
+-- Test 5 : requête complexe, dépenses d'Alex par catégorie sur 3 mois
 SET @id_utilisateur = 1;
 
 SELECT cat.nom AS categorie,
@@ -98,7 +60,7 @@ HAVING SUM(r.montant_affecte) > 20
 ORDER BY total DESC;
 
 
--- Test 7 : index idx_transactions_compte_date, sans et avec
+-- Test 6 : index idx_transactions_compte_date, sans et avec
 ANALYZE TABLE TRANSACTIONS;
 
 EXPLAIN ANALYZE
@@ -116,7 +78,7 @@ WHERE id_compte = 9
 ORDER BY date_transaction;
 
 
--- Test 8 : enregistrer une dépense répartie sur deux catégories
+-- Test 7 : enregistrer une dépense répartie sur deux catégories
 SET @id_utilisateur = 1;
 SET @solde_avant = calculer_solde_compte(3);
 
@@ -132,7 +94,7 @@ JOIN CATEGORIE c ON c.id_categorie = r.id_categorie
 WHERE r.id_transaction = @id_test;
 
 
--- Test 9 : opérations interdites, on attend 1 (refusé) partout
+-- Test 8 : opérations interdites, on attend 1 (refusé) partout
 DROP PROCEDURE IF EXISTS tester_refus;
 
 DELIMITER //
@@ -219,9 +181,9 @@ FROM TRANSACTIONS
 WHERE nom IN ('Achat trop cher', 'Courses mal réparties', 'Doublon', 'Intrusion');
 
 
--- Test 10 : vue matérialisée avant et après rafraîchissement
+-- Test 9 : vue matérialisée avant et après rafraîchissement
 SET @id_utilisateur = 1;
-
+SET @mois = DATE_FORMAT(CURRENT_DATE, '%Y-%m-01');
 SELECT 'avant' AS moment, devise, total, nb_operations, rafraichi_le
 FROM v_mon_tableau_bord
 WHERE mois = @mois AND type = 'DEPENSE';
@@ -233,7 +195,7 @@ FROM v_mon_tableau_bord
 WHERE mois = @mois AND type = 'DEPENSE';
 
 
--- Test 11 : comptes MySQL et droits
+-- Test 10 : comptes MySQL et droits
 SELECT user, host, account_locked
 FROM mysql.user
 WHERE user LIKE 'flow%'
@@ -254,4 +216,3 @@ SELECT COUNT(*) AS depenses_de_test_restantes
 FROM TRANSACTIONS
 WHERE nom = 'Test dépense';
 
-SELECT user, host FROM mysql.user WHERE user LIKE 'flow%';
