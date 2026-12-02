@@ -59,7 +59,7 @@ FROM TRANSACTIONS t
          JOIN DEVISE d ON d.id_devise = c.id_devise
 GROUP BY c.id_utilisateur, mois, d.code, t.type;
 
--- Vue matérialisée émulée : table stockée, rafraîchie par rafraichir_tableau_bord().
+-- Vue matérialisée : table stockée, rafraîchie par rafraichir_tableau_bord().
 DROP TABLE IF EXISTS mv_tableau_bord;
 
 CREATE TABLE mv_tableau_bord (

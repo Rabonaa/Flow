@@ -253,3 +253,5 @@ SET @id_utilisateur = NULL;
 SELECT COUNT(*) AS depenses_de_test_restantes
 FROM TRANSACTIONS
 WHERE nom = 'Test dépense';
+
+SELECT user, host FROM mysql.user WHERE user LIKE 'flow%';
