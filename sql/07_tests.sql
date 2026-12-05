@@ -39,7 +39,7 @@ SELECT 'hugo' AS connecte, id_compte, nom FROM v_mes_comptes;
 SET @id_utilisateur = NULL;
 SELECT 'personne' AS connecte, COUNT(*) AS comptes_visibles FROM v_mes_comptes;
 
--- Test 5 : requête complexe, dépenses d'Alex par catégorie sur 3 mois
+-- Test 5 : dépenses d'Alex par catégorie sur 3 mois
 SET @id_utilisateur = 1;
 
 SELECT cat.nom AS categorie,
@@ -215,4 +215,6 @@ SET @id_utilisateur = NULL;
 SELECT COUNT(*) AS depenses_de_test_restantes
 FROM TRANSACTIONS
 WHERE nom = 'Test dépense';
+
+SELECT * FROM Utilisateur;
 
