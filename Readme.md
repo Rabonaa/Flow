@@ -28,7 +28,19 @@ Flow/
 * **SGBD :** MySQL 8.0 ou supérieur (compatible avec la gestion des rôles `SET ROLE` et vues)
 
 ---
+## Ajout du fichier .env (même niveau que pom.xml)
 
+Créer un fichier .env et y coller ces variables de connexions 
+
+```code
+DB_URL=jdbc:mysql://localhost:3306/flow?allowPublicKeyRetrieval=true
+DB_AUTH_USER=flow_auth
+DB_AUTH_PASSWORD="FlowAuth#2026"
+DB_APP_USER=flow_app_user
+DB_APP_PASSWORD="FlowUser#2026"
+DB_ADMIN_USER=flow_app_admin
+DB_ADMIN_PASSWORD="FlowAdmin#2026"
+```
 ## Création et initialisation de la base de données (MySQL)
 
 Les scripts SQL sont conçus pour être **entièrement rejouables de zéro** en les exécutant dans l'ordre numérique (de `01_schema.sql`à `07_tests`)
